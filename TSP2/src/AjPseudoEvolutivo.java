@@ -1,10 +1,15 @@
 import java.io.FileNotFoundException;
+import java.util.ArrayList;
+import java.util.Random;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class AjPseudoEvolutivo {
     private static Semaphore writeInMemDone = new Semaphore(1);
     private static Semaphore updateDone = new Semaphore(0);
-    private static Solution bestSolution;
+    private static Solution[] bestSolution;
+    private static double mutationProbability;
+    private static int maxPopulation;
 
     private static int calculateDistance(int[][] distanceMatrix, int[] path) {
         int distance = 0;
@@ -27,46 +32,60 @@ public class AjPseudoEvolutivo {
 
 
     private static void ajEvolutivo(int[][] distanceMatrix, int numCities) {
-        Solution currentSolution = new Solution(numCities);
+        Solution[] currentSolution = createPopulation(distanceMatrix,numCities);
         while (true){
-            // Apply mutation
-            exchangeMutation(currentSolution.path);
+            Solution[] twoBestPath = bestPath(distanceMatrix,currentSolution,numCities);
+            int offSpring1 [] = new int[numCities];
+            int offSpring2 [] = new int[numCities];
+            Random rand = new Random();
+            TestPMXCrossover.pmxCrossover(twoBestPath[0].path,twoBestPath[1].path,offSpring1, offSpring2, numCities,rand);
+            twoBestPath[0].path = offSpring1;
+            twoBestPath[1].path = offSpring2;
 
-            // Calculate distance of the mutated path
-            int newDistance = calculateDistance(distanceMatrix, currentSolution.path);
 
-            // Update the current solution if the new path is better
-            if (newDistance < currentSolution.distance) {
-                currentSolution.distance = newDistance;
-            }
-
-            // Update the best solution if the current solution is better
-            try {
-                writeInMemDone.acquire();
-                if (currentSolution.distance < bestSolution.distance) {
-                    //bestSolution = new Solution(numCities);
-                    System.arraycopy(currentSolution.path, 0, bestSolution.path, 0, numCities);
-                    bestSolution.distance = currentSolution.distance;
+            for (Solution best: twoBestPath) {
+                if(ThreadLocalRandom.current().nextDouble() < mutationProbability){
+                    exchangeMutation(best.path);
                 }
-                writeInMemDone.release();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+                best.distance = calculateDistance(distanceMatrix,best.path);
             }
 
-            // Notify parent
-            updateDone.release();
+            int count = 0;
+            for (int index : badPath(distanceMatrix,currentSolution,numCities)) {
+                currentSolution[index] = twoBestPath[count];
+                count++;
+            }
+
+            //try {
+                //writeInMemDone.acquire();
+                if(Thread.currentThread().isInterrupted()){
+                    int index = extractThreadNumber(Thread.currentThread().getName());
+                    bestSolution[index] = bestPath(distanceMatrix, currentSolution, numCities)[0];
+                    //writeInMemDone.release();
+                    break;
+                }
+               // else{
+                //    writeInMemDone.release();
+                //}
+           // }catch (InterruptedException e){
+               // System.out.println(Thread.currentThread().getName() + ": Fail Writing in bestSolution!");
+               // writeInMemDone.release();
+               // Thread.currentThread().interrupt();
+           // }
         }
     }
 
 
     public static void main(String[] args) {
-        if (args.length != 3) {
-            System.err.println("Usage: java AjPseudoEvolutivo <input_file> <num_threads> <max_execution_time>");
+        if (args.length != 5) {
+            System.err.println("Usage: java AjEvolutivo <input_file> <num_threads> <max_execution_time> <max_population> <mutation_probability>");
             System.exit(1);
         }
 
         int numThreads = Integer.parseInt(args[1]);
         int maxExecutionTime = Integer.parseInt(args[2]);
+        maxPopulation = Integer.parseInt(args[3]);
+        mutationProbability = Double.parseDouble(args[4]);
 
         // Read input from file
         try {
@@ -74,7 +93,8 @@ public class AjPseudoEvolutivo {
             int numCities = reader.getNumCities();
             int[][] distanceMatrix = reader.getDistanceMatrix();
 
-            bestSolution = new Solution(numCities);
+            //bestSolution = new Solution(numCities);
+            bestSolution = new Solution[numThreads];
 
             // Create and start threads
             Thread[] threads = new Thread[numThreads];
@@ -90,16 +110,25 @@ public class AjPseudoEvolutivo {
                 e.printStackTrace();
             }
 
-            for (Thread thread : threads) {
-                thread.interrupt();
+            try{
+                for (Thread thread : threads) {
+                    thread.interrupt();
+                    thread.join();
+                }
+            }catch (InterruptedException e){
+                throw new RuntimeException(e);
             }
 
-            // Print the best solution
-            System.out.print("Best solution found: { ");
-            for (int i = 0; i < numCities; i++) {
-                System.out.print(bestSolution.path[i] + 1 + " "); // Adding 1 to convert from 0-based to 1-based index
+
+            for (Solution best : bestPath(distanceMatrix,bestSolution,numCities)) {
+                // Print the best solution
+                System.out.print("Best solution found: { ");
+                for (int i = 0; i < numCities; i++) {
+                    System.out.print(best.path[i] + 1 + " "); // Adding 1 to convert from 0-based to 1-based index
+                }
+                System.out.println("} with distance " + best.distance);
+                break;
             }
-            System.out.println("} with distance " + bestSolution.distance);
 
         } catch (FileNotFoundException e) {
             e.printStackTrace();

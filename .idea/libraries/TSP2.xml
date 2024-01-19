@@ -1,0 +1,9 @@
+<component name="libraryTable">
+  <library name="TSP2">
+    <CLASSES>
+      <root url="jar://$PROJECT_DIR$/TSP2/out/artifacts/TSP2_jar/TSP2.jar!/" />
+    </CLASSES>
+    <JAVADOC />
+    <SOURCES />
+  </library>
+</component>
