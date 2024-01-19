@@ -105,4 +105,80 @@ public class AjPseudoEvolutivo {
             e.printStackTrace();
         }
     }
+
+    public static Solution[] bestPath(int [][] distanceMatrix, Solution[] solutions, int numCities){
+
+        Solution[] bestPaths = new Solution[2];
+        bestPaths[0] = new Solution(numCities);
+        bestPaths[1] = new Solution(numCities);
+
+        bestPaths[0].distance = Integer.MAX_VALUE;
+        bestPaths[1].distance = Integer.MAX_VALUE;
+
+        for(int i = 0; i < solutions.length; i++){
+
+            if (calculateDistance(distanceMatrix, solutions[i].path) < bestPaths[0].distance){
+                bestPaths[1] = bestPaths[0];
+                bestPaths[0] = solutions[i];
+            } else if (calculateDistance(distanceMatrix, solutions[i].path) < bestPaths[1].distance) {
+                bestPaths[1] = solutions[i];
+            }
+        }
+        return bestPaths;
+
+    }
+    public static int[] badPath(int [][] distanceMatrix, Solution[] solutions, int numCities){
+
+        Solution[] badPaths = new Solution[2];
+        badPaths[0] = new Solution(numCities);
+        badPaths[1] = new Solution(numCities);
+        int[] index = new int[2];
+
+        badPaths[0].distance = Integer.MIN_VALUE;
+        badPaths[1].distance = Integer.MIN_VALUE;
+
+        for(int i = 0; i < solutions.length; i++){
+
+            if (calculateDistance(distanceMatrix, solutions[i].path) > badPaths[0].distance){
+                badPaths[1] = badPaths[0];
+                index[1] = index[0];
+                badPaths[0] = solutions[i];
+                index[0] = i;
+            } else if (calculateDistance(distanceMatrix, solutions[i].path) > badPaths[1].distance) {
+                badPaths[1] = solutions[i];
+                index[1] = i;
+            }
+        }
+        return index;
+
+    }
+    private static Solution[] createPopulation(int[][] distanceMatrix,int numCities){
+        Solution[] population = new Solution[maxPopulation];
+        for(int i = 0; i<population.length;i++){
+            population[i] = new Solution(numCities);
+            exchangeMutation(population[i].path);
+            population[i].distance = calculateDistance(distanceMatrix,population[i].path);
+        }
+
+        return population;
+    }
+
+    private static int extractThreadNumber(String threadName) {
+        // Extract numeric part from the thread name
+        StringBuilder numericPart = new StringBuilder();
+        for (char c : threadName.toCharArray()) {
+            if (Character.isDigit(c)) {
+                numericPart.append(c);
+            }
+        }
+
+        // Convert the numeric part to an integer
+        try {
+            return Integer.parseInt(numericPart.toString());
+        } catch (NumberFormatException e) {
+            // Handle the case where the numeric part is not a valid integer
+            e.printStackTrace();
+            return -1; // or throw an exception, depending on your requirements
+        }
+    }
 }
