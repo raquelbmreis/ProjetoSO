@@ -19,6 +19,8 @@ public class AjEvolutivoAdvanced {
     private static double mutationProbability;
     private static int maxPopulation;
     private static boolean newPopulationEvent = false;
+    private static int waitThreadNumber = 0;
+
 
     private static int calculateDistance(int[][] distanceMatrix, int[] path) {
         int distance = 0;
@@ -37,8 +39,6 @@ public class AjEvolutivoAdvanced {
             path[j] = temp;
         }
     }
-
-
     private static void ajEvolutivo(int[][] distanceMatrix, int numCities){
         int threadIndex = extractThreadNumber(Thread.currentThread().getName());
         int bestDistance = Integer.MAX_VALUE;
@@ -87,6 +87,7 @@ public class AjEvolutivoAdvanced {
                 try {
                     writeInNewPopulation.acquire();
                     newPopulation.addAll(new ArrayList<Solution>(List.of(currentSolution)));
+                    waitThreadNumber++;
                     writeInNewPopulation.release();
                     waitForAllThreads.acquire();
                 }catch (InterruptedException e){
@@ -103,8 +104,6 @@ public class AjEvolutivoAdvanced {
             }
         }
     }
-
-
     public static void main(String[] args) {
         if (args.length != 6) {
             System.err.println("Usage: java AjEvolutivo <input_file> <num_threads> <max_execution_time> <max_population> <mutation_probability> <total_time_percentage>");
@@ -166,7 +165,6 @@ public class AjEvolutivoAdvanced {
             e.printStackTrace();
         }
     }
-
     public static Solution[] bestPath(int [][] distanceMatrix, Solution[] solutions, int numCities){
 
         Solution[] bestPaths = new Solution[2];
@@ -278,12 +276,13 @@ public class AjEvolutivoAdvanced {
                         }
                     }
 
-                    if(waitingThreadCount > 4){
+                    if(waitingThreadCount > 4 && waitThreadNumber > 3){
                         newPopulation.sort(Comparator.comparingInt(o -> o.distance));
                         newPopulationEvent = false;
                         for (Thread thread: threads) {
                             waitForAllThreads.release();
                         }
+                        waitThreadNumber = 0;
                         break;
                     }
                 }
