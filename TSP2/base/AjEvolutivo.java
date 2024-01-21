@@ -1,0 +1,238 @@
+import java.io.FileNotFoundException;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.util.Arrays;
+import java.util.Random;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadLocalRandom;
+
+public class AjEvolutivo {
+    private static final Semaphore writeInMemDone = new Semaphore(1);
+    private static Solution[] bestSolution;
+    private static LocalTime[] findTime;
+    private static int[] iterations;
+    private static double mutationProbability;
+    private static int maxPopulation;
+
+    private static int calculateDistance(int[][] distanceMatrix, int[] path) {
+        int distance = 0;
+        for (int i = 0; i < path.length - 1; i++) {
+            distance += distanceMatrix[path[i]][path[i + 1]];
+        }
+        distance += distanceMatrix[path[path.length - 1]][path[0]]; // Return to the starting city
+        return distance;
+    }
+
+    private static void exchangeMutation(int[] path) {
+        int i = (int) (Math.random() * path.length);
+        int j = (int) (Math.random() * path.length);
+        if (i != j) {
+            int temp = path[i];
+            path[i] = path[j];
+            path[j] = temp;
+        }
+    }
+
+
+    private static void ajEvolutivo(int[][] distanceMatrix, int numCities){
+        int threadIndex = extractThreadNumber(Thread.currentThread().getName());
+        int bestDistance = Integer.MAX_VALUE;
+        Solution[] currentSolution = createPopulation(distanceMatrix,numCities);
+        while (true){
+            Solution[] twoBestPath = bestPath(distanceMatrix,currentSolution,numCities);
+            int offSpring1[] = new int[numCities];
+            int offSpring2[] = new int[numCities];
+            Random rand = new Random();
+            //System.out.println("Solution 1:"+ Arrays.toString(twoBestPath[0].path) +"\nDistance:"+twoBestPath[0].distance  +"\nSolution 2:"+ Arrays.toString(twoBestPath[1].path) +"\nDistance:"+twoBestPath[1].distance+"\n\n\n");
+            //Thread.sleep(1);
+            TestPMXCrossover.pmxCrossover(twoBestPath[0].path,twoBestPath[1].path,offSpring1, offSpring2, numCities,rand);
+            twoBestPath[0].path = offSpring1;
+            twoBestPath[1].path = offSpring2;
+
+
+            for (Solution best: twoBestPath) {
+                if(ThreadLocalRandom.current().nextDouble() < mutationProbability){
+                    exchangeMutation(best.path);
+                }
+                best.distance = calculateDistance(distanceMatrix,best.path);
+            }
+
+            int count = 0;
+            for (int index : badPath(distanceMatrix,currentSolution,numCities)) {
+                if(currentSolution[index].distance > twoBestPath[count].distance) {
+                    currentSolution[index].path = twoBestPath[count].path;
+                    currentSolution[index].distance = twoBestPath[count].distance;
+                    if(bestDistance > twoBestPath[count].distance){
+                        bestDistance = twoBestPath[count].distance;
+                        try {
+                            writeInMemDone.acquire();
+                            iterations[threadIndex] = iterations[threadIndex]+1;
+                            findTime[threadIndex] = LocalTime.now();
+                            writeInMemDone.release();
+                        }catch (InterruptedException e){
+                            writeInMemDone.release();
+                        }
+
+                    }
+                }
+                count++;
+            }
+
+            if(Thread.currentThread().isInterrupted()){
+                bestSolution[threadIndex] = bestPath(distanceMatrix, currentSolution, numCities)[0];
+                break;
+            }
+        }
+    }
+
+
+    public static void main(String[] args) {
+        if (args.length != 5) {
+            System.err.println("Usage: java AjEvolutivo <input_file> <num_threads> <max_execution_time> <max_population> <mutation_probability>");
+            System.exit(1);
+        }
+
+        LocalTime startTime = LocalTime.now();
+
+        int numThreads = Integer.parseInt(args[1]);
+        int maxExecutionTime = Integer.parseInt(args[2]);
+        maxPopulation = Integer.parseInt(args[3]);
+        mutationProbability = Double.parseDouble(args[4]);
+
+        // Read input from file
+        try {
+                Reader reader = new Reader(args[0]);
+                int numCities = reader.getNumCities();
+                int[][] distanceMatrix = reader.getDistanceMatrix();
+
+                //bestSolution = new Solution(numCities);
+                bestSolution = new Solution[numThreads];
+                findTime = new LocalTime[numThreads];
+                iterations = new int[numThreads];
+
+                // Create and start threads
+                Thread[] threads = new Thread[numThreads];
+                for (int i = 0; i < numThreads; i++) {
+                    threads[i] = new Thread(() -> ajEvolutivo(distanceMatrix, numCities));
+                    threads[i].start();
+                }
+
+                // Wait for threads to finish
+                try {
+                    Thread.sleep(maxExecutionTime * 1000);
+                } catch (InterruptedException e) {
+                    e.printStackTrace();
+                }
+
+                try {
+                    for (Thread thread : threads) {
+                        thread.interrupt();
+                        thread.join();
+                    }
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+                LocalTime endTime = LocalTime.now();
+                Duration endTimeDuration = Duration.between(startTime,endTime);
+                for (Solution best : bestPath(distanceMatrix, bestSolution, numCities)) {
+                    int bestSolutionIndex = bestPathIndex(best);
+                    Duration findTimeDuration = Duration.between(startTime,findTime[bestSolutionIndex]);
+                    // Print the best solution
+                    System.out.print("Best solution found: { ");
+                    for (int i = 0; i < numCities; i++) {
+                        System.out.print(best.path[i] + 1 + " "); // Adding 1 to convert from 0-based to 1-based index
+                    }
+                    System.out.println("} with distance " + best.distance);
+                    System.out.println("Iterations nº: " + iterations[bestSolutionIndex]);
+                    System.out.println("Time to Find: " + findTimeDuration.getSeconds() + "," + findTimeDuration.getNano() / 1000000 +" Seconds");
+                    System.out.println("Execution Total Time: " + endTimeDuration.getSeconds() + "," + endTimeDuration.getNano() / 1000000 + " Seconds");
+                    break;
+                }
+        } catch (FileNotFoundException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public static Solution[] bestPath(int [][] distanceMatrix, Solution[] solutions, int numCities){
+
+        Solution[] bestPaths = new Solution[2];
+        bestPaths[0] = new Solution(numCities);
+        bestPaths[1] = new Solution(numCities);
+
+        for (Solution solution : solutions) {
+            if (solution.distance < bestPaths[0].distance) {
+                bestPaths[1] = bestPaths[0];
+                bestPaths[0] = solution;
+            } else if (solution.distance < bestPaths[1].distance && !Arrays.equals(solution.path, bestPaths[0].path)) {
+                bestPaths[1] = solution;
+            }
+        }
+
+        return bestPaths;
+    }
+    public static int[] badPath(int [][] distanceMatrix, Solution[] solutions, int numCities){
+
+        Solution[] badPaths = new Solution[2];
+        badPaths[0] = new Solution(numCities);
+        badPaths[1] = new Solution(numCities);
+        int[] index = new int[2];
+
+        badPaths[0].distance = Integer.MIN_VALUE;
+        badPaths[1].distance = Integer.MIN_VALUE;
+
+        int count = 0;
+        for (Solution solution: solutions) {
+            if (solution.distance > badPaths[0].distance){
+                badPaths[1] = badPaths[0];
+                index[1] = index[0];
+                badPaths[0] = solution;
+                index[0] = count;
+            } else if (solution.distance > badPaths[1].distance) {
+                badPaths[1] = solution;
+                index[1] = count;
+            }
+            count++;
+        }
+        return index;
+
+    }
+    private static Solution[] createPopulation(int[][] distanceMatrix,int numCities){
+        Solution[] population = new Solution[maxPopulation];
+        for(int i = 0; i<population.length;i++){
+            population[i] = new Solution(numCities);
+            exchangeMutation(population[i].path);
+            population[i].distance = calculateDistance(distanceMatrix,population[i].path);
+        }
+
+        return population;
+    }
+    private static int extractThreadNumber(String threadName) {
+        // Extract numeric part from the thread name
+        StringBuilder numericPart = new StringBuilder();
+        for (char c : threadName.toCharArray()) {
+            if (Character.isDigit(c)) {
+                numericPart.append(c);
+            }
+        }
+
+        // Convert the numeric part to an integer
+        try {
+            return Integer.parseInt(numericPart.toString());
+        } catch (NumberFormatException e) {
+            // Handle the case where the numeric part is not a valid integer
+            e.printStackTrace();
+            return -1; // or throw an exception, depending on your requirements
+        }
+    }
+    private static int bestPathIndex(Solution solution){
+        int index = 0;
+        for (Solution best:bestSolution) {
+            if(best.distance == solution.distance){
+                return index;
+            }
+            index++;
+        }
+        return -1;
+    }
+
+}

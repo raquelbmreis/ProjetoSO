@@ -9,4 +9,8 @@ public class Solution {
         }
         distance = Integer.MAX_VALUE;
     }
+
+    public int getDistance(){
+        return distance;
+    }
 }
