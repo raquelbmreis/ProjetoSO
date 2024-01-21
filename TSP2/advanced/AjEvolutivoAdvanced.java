@@ -71,7 +71,7 @@ public class AjEvolutivoAdvanced {
                         bestDistance = twoBestPath[count].distance;
                         try {
                             writeInMemDone.acquire();
-                            iterations[threadIndex] = iterations[threadIndex]+1;
+                                iterations[threadIndex] = iterations[threadIndex]+1;
                             findTime[threadIndex] = LocalTime.now();
                             writeInMemDone.release();
                         }catch (InterruptedException e){
